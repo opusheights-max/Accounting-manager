@@ -1,0 +1,2328 @@
+import React, { useState, useEffect, useMemo, useCallback, Fragment } from 'react';
+import { initializeApp } from 'firebase/app';
+import {
+    getAuth,
+    createUserWithEmailAndPassword,
+    signInWithEmailAndPassword,
+    signOut,
+    onAuthStateChanged
+} from 'firebase/auth';
+import {
+    getFirestore,
+    doc,
+    getDoc,
+    addDoc,
+    setDoc,
+    updateDoc,
+    deleteDoc,
+    onSnapshot,
+    collection,
+    query,
+    writeBatch,
+    setLogLevel,
+    getDocs
+} from 'firebase/firestore';
+import {
+    Check,
+    ChevronDown,
+    Edit2,
+    FileText,
+    Loader2,
+    MoreVertical,
+    Plus,
+    Settings,
+    Tag,
+    Trash2,
+    TrendingUp,
+    X,
+    Calendar,
+    DollarSign,
+    List,
+    LayoutDashboard,
+    Wallet,
+    BarChart3,
+    Menu,
+    ArrowUpRight,
+    ArrowDownRight,
+    LogOut,
+    User,
+    Lock,
+    Clipboard,
+    AlertTriangle,
+    Building, 
+    ArrowLeft,
+    Package // --- NEW ICON ---
+} from 'lucide-react';
+
+// --- ALLOWED EMAIL LIST ---
+const ALLOWED_EMAILS = ["opusheights@gmail.com"];
+
+// --- Firebase Config ---
+const firebaseConfig = {
+  apiKey: "AIzaSyDemgBQCkAR_UTNX6VXqWI2vPrqWSABrNM",
+  authDomain: "dentalec-a57f0.firebaseapp.com",
+  projectId: "dentalec-a57f0",
+  storageBucket: "dentalec-a57f0.firebasestorage.app",
+  messagingSenderId: "675911405315",
+  appId: "1:675911405315:web:0cd74c360cfbb169686336",
+  measurementId: "G-FY56YND9F6"
+};
+const hardcodedAppId = firebaseConfig.appId;
+
+// --- Spreadsheet Data ---
+const SPREADSHEET_CHART_OF_ACCOUNTS = [
+    { name: "Sales – Velora Scents", type: "Income", notes: "Perfume sales" },
+    { name: "Sales – Other", type: "Income", notes: "Delivery/services income" },
+    { name: "Returns/Refunds", type: "Income", notes: "Use negative amounts for refunds if needed" },
+    { name: "COGS – Bottles & Packaging", type: "COGS", notes: "Packaging materials" },
+    { name: "COGS – Fragrance Oils", type: "COGS", notes: "Raw materials" },
+    { name: "COGS – Shipping (Customer)", type: "COGS", notes: "Outbound shipping to customers" },
+    { name: "Marketing & Ads", type: "Expense", notes: "Advertising, influencers" },
+    { name: "Software & Subscriptions", type: "Expense", notes: "Shop, tools" },
+    { name: "Rent", type: "Expense", notes: "Office/warehouse" },
+    { name: "Utilities", type: "Expense", notes: "Internet, electricity, phone" },
+    { name: "Salaries & Wages", type: "Expense", notes: "Payroll" },
+    { name: "Contractors", type: "Expense", notes: "Freelancers, agencies" },
+    { name: "Shipping – Inbound", type: "Expense", notes: "Inbound freight" },
+    { name: "Travel & Meals", type: "Expense", notes: "Business travel" },
+    { name: "Bank & Processing Fees", type: "Expense", notes: "Stripe/PayPal fees" },
+    { name: "Taxes", type: "Expense", notes: "Sales tax and other non‑income taxes" },
+    { name: "Expense--Other", type: "Expense", notes: "Sales tax and other non‑income taxes" }
+];
+const SPREADSHEET_LISTS = {
+    brands: ["Opus Heights", "Velora Scents"],
+    paymentMethods: ["Bank Transfer", "Cash", "Credit Card", "Debit Card", "PayPal", "Stripe", "Other"]
+};
+const SPREADSHEET_TRANSACTIONS = [
+    { date: "2025-10-20", account: "Rent", type: "Expense", brand: "Velora Scents", description: "First Storage rent payemnt ($101/Monthly)", paymentMethod: "Credit Card", vendor: "Extra Space Storage", qty: 1, unitPrice: 120, amount: 120 },
+    { date: "2025-11-16", account: "COGS – Bottles & Packaging", type: "COGS", brand: "Velora Scents", description: "Packaging Tools for tiktok orders", paymentMethod: "Credit Card", vendor: "Sam´s club", qty: 1, unitPrice: 35, amount: 35 },
+    { date: "2025-11-18", account: "Utilities", type: "Expense", brand: "Velora Scents", description: "Packaging Tools for tiktok orders", paymentMethod: "Credit Card", vendor: "Home Depot", qty: 1, unitPrice: 52, amount: 52 },
+    { date: "2025-11-20", account: "Rent", type: "Expense", brand: "Velora Scents", description: "Storage Monthly Rent", paymentMethod: "Credit Card", vendor: "Extra Space Storage", qty: 1, unitPrice: 101, amount: 101 },
+    { date: "2025-11-21", account: "COGS – Shipping (Customer)", type: "COGS", brand: "Velora Scents", description: "1000 Shipping Boxes order", paymentMethod: "Credit Card", vendor: "Supply Land ", qty: 1, unitPrice: 339, amount: 339 },
+    { date: "2025-11-21", account: "Marketing & Ads", type: "Expense", brand: "Velora Scents", description: "Stickers QR code (TikTok)", paymentMethod: "Credit Card", vendor: "360 Online Print", qty: 1, unitPrice: 79.79, amount: 79.79 },
+    { date: "2025-11-22", account: "COGS – Shipping (Customer)", type: "COGS", brand: "Velora Scents", description: "Shipping Label Printing Machine & Thermal Labels", paymentMethod: "Credit Card", vendor: "Walmart", qty: 1, unitPrice: 122.04, amount: 122.04 },
+    { date: "2025-11-22", account: "Sales – Velora Scents", type: "Income", brand: "Velora Scents", description: "TikTok Shop - First Sale", paymentMethod: "Stripe", vendor: "TikTok Shop", qty: 1, unitPrice: 156.99, amount: 156.99 }
+];
+// --- NEW DEFAULT PRODUCTS ---
+const DEFAULT_PRODUCTS = [
+    { name: "Velora Scents 50ml", salePrice: 45.00, unitCost: 15.00, cogsAccount: "COGS – Fragrance Oils" }
+];
+const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+// --- Helper Functions ---
+
+const formatCurrency = (amount, decimals = true) => {
+    if (typeof amount !== 'number') {
+        amount = 0;
+    }
+    return new Intl.NumberFormat('en-US', {
+        style: 'currency',
+        currency: 'USD',
+        minimumFractionDigits: decimals ? 2 : 0,
+        maximumFractionDigits: decimals ? 2 : 0,
+    }).format(amount);
+};
+
+const formatDateForInput = (date) => {
+    try {
+        const d = new Date(date);
+        return d.toISOString().split('T')[0];
+    } catch (e) {
+        return new Date().toISOString().split('T')[0];
+    }
+};
+
+const escapeCSV = (str) => {
+    if (str == null) return '';
+    const s = String(str);
+    if (s.search(/([",\n])/g) >= 0) {
+        return `"${s.replace(/"/g, '""')}"`;
+    }
+    return s;
+};
+
+const generateCSVString = (data) => {
+    if (!data || data.length === 0) {
+        console.warn("No data to generate CSV from.");
+        return null;
+    }
+    const headers = Object.keys(data[0]);
+    const headerRow = headers.map(escapeCSV).join(',');
+    const dataRows = data.map(row => 
+        headers.map(header => 
+            escapeCSV(row[header])
+        ).join(',')
+    ).join('\n');
+    
+    return headerRow + "\n" + dataRows;
+};
+
+const copyToClipboard = (text) => {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+        return navigator.clipboard.writeText(text);
+    }
+    try {
+        const textArea = document.createElement('textarea');
+        textArea.value = text;
+        textArea.style.position = 'fixed'; 
+        textArea.style.opacity = '0';
+        document.body.appendChild(textArea);
+        textArea.focus();
+        textArea.select();
+        const successful = document.execCommand('copy');
+        document.body.removeChild(textArea);
+        return successful ? Promise.resolve() : Promise.reject(new Error('Copy command was unsuccessful'));
+    } catch (err) {
+        return Promise.reject(err);
+    }
+};
+
+// --- Reusable UI Components ---
+
+const SuccessPopup = ({ message, onClose }) => {
+    useEffect(() => {
+        const timer = setTimeout(onClose, 2000); 
+        return () => clearTimeout(timer);
+    }, [onClose]);
+
+    return (
+        <div className="fixed top-20 left-1/2 -translate-x-1/2 z-50 bg-green-500 text-white px-6 py-3 rounded-lg shadow-lg flex items-center">
+            <Check size={20} className="mr-2" />
+            {message}
+        </div>
+    );
+};
+
+const LoadingSpinner = ({ fullScreen = false }) => (
+    <div className={`flex justify-center items-center ${fullScreen ? 'h-screen w-screen bg-gray-50' : 'h-full w-full'}`}>
+        <Loader2 className="animate-spin h-10 w-10 text-indigo-600" />
+    </div>
+);
+
+const Card = ({ children, className = "" }) => (
+    <div className={`bg-white shadow-sm rounded-lg ${className}`}>
+        {children}
+    </div>
+);
+
+const CardHeader = ({ title, subtitle, action }) => (
+    <div className="flex flex-col md:flex-row md:justify-between md:items-center px-5 py-4 border-b border-gray-200">
+        <div>
+            <h3 className="text-lg font-semibold text-gray-900">{title}</h3>
+            {subtitle && <p className="text-sm text-gray-500">{subtitle}</p>}
+        </div>
+        <div className="mt-3 md:mt-0">{action}</div> 
+    </div>
+);
+
+const CardContent = ({ children, className = "" }) => (
+    <div className={`p-5 ${className}`}>
+        {children}
+    </div>
+);
+
+const Modal = ({ isOpen, onClose, title, children }) => {
+    if (!isOpen) return null;
+    return (
+        <div
+            className="fixed inset-0 bg-black bg-opacity-50 flex justify-center items-start pt-20 z-50 p-4"
+            onClick={onClose}
+        >
+            <div
+                className="bg-white rounded-lg shadow-xl w-full max-w-2xl max-h-[80vh] flex flex-col"
+                onClick={(e) => e.stopPropagation()}
+            >
+                <div className="flex justify-between items-center p-5 border-b border-gray-200">
+                    <h3 className="text-xl font-semibold text-gray-900">{title}</h3>
+                    <button
+                        onClick={onClose}
+                        className="text-gray-400 hover:text-gray-600"
+                        aria-label="Close modal"
+                    >
+                        <X size={24} />
+                    </button>
+                </div>
+                <div className="p-6 overflow-y-auto space-y-4">
+                    {children}
+                </div>
+            </div>
+        </div>
+    );
+};
+
+const Button = ({ children, onClick, variant = 'primary', className = "", disabled = false, type = "button" }) => {
+    const baseStyle = "px-4 py-2 rounded-md text-sm font-medium focus:outline-none focus:ring-2 focus:ring-offset-2 disabled:opacity-50 inline-flex items-center justify-center transition-colors";
+    const variants = {
+        primary: "bg-indigo-600 text-white hover:bg-indigo-700 focus:ring-indigo-500",
+        secondary: "bg-white text-gray-700 border border-gray-300 hover:bg-gray-50 focus:ring-indigo-500",
+        danger: "bg-red-600 text-white hover:bg-red-700 focus:ring-red-500",
+    };
+    return (
+        <button
+            type={type} 
+            onClick={onClick}
+            disabled={disabled}
+            className={`${baseStyle} ${variants[variant]} ${className}`}
+        >
+            {children}
+        </button>
+    );
+};
+
+const Input = ({ label, name, value, onChange, className = "", ...props }) => (
+    <div>
+        {label && ( 
+            <label htmlFor={name} className="block text-sm font-medium text-gray-700 mb-1">
+                {label}
+            </label>
+        )}
+        <input
+            id={name}
+            name={name}
+            value={value}
+            onChange={onChange}
+            className={`w-full p-2.5 bg-white border border-gray-300 rounded-md shadow-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 ${className}`} 
+            {...props}
+        />
+    </div>
+);
+
+const InputWithIcon = ({ icon: Icon, ...props }) => (
+  <div className="relative">
+    <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+      <Icon className="h-5 w-5 text-gray-400" />
+    </div>
+    <Input {...props} className="pl-10" />
+  </div>
+);
+
+
+const Select = ({ label, name, value, onChange, children, className = "", ...props }) => (
+    <div>
+        {label && (
+            <label htmlFor={name} className="block text-sm font-medium text-gray-700 mb-1">
+                {label}
+            </label>
+        )}
+        <select
+            id={name}
+            name={name}
+            value={value}
+            onChange={onChange}
+            className={`w-full p-2.5 bg-white border border-gray-300 rounded-md shadow-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 ${className}`}
+            {...props}
+        >
+            {children}
+        </select>
+    </div>
+);
+
+const DropdownMenu = ({ trigger, children }) => {
+    const [isOpen, setIsOpen] = useState(false);
+    const menuRef = React.useRef(null);
+
+    useEffect(() => {
+        const handleClickOutside = (event) => {
+            if (menuRef.current && !menuRef.current.contains(event.target)) {
+                setIsOpen(false);
+            }
+        };
+        document.addEventListener('mousedown', handleClickOutside);
+        return () => document.removeEventListener('mousedown', handleClickOutside);
+    }, []);
+
+    return (
+        <div className="relative" ref={menuRef}>
+            <button 
+                onClick={() => setIsOpen(!isOpen)} 
+                className="text-gray-400 hover:text-gray-600"
+                aria-label="Open actions menu"
+            >
+                {trigger}
+            </button>
+            {isOpen && (
+                <div className="absolute right-0 mt-2 w-48 bg-white rounded-md shadow-lg z-20 py-1 border border-gray-200">
+                    {React.Children.map(children, child =>
+                        React.cloneElement(child, { onClick: () => {
+                            if (child.props.onClick) child.props.onClick();
+                            setIsOpen(false);
+                        }})
+                    )}
+                </div>
+            )}
+        </div>
+    );
+};
+
+const DropdownItem = ({ onClick, children, className = "" }) => (
+    <button
+        onClick={onClick}
+        className={`w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 flex items-center ${className}`}
+    >
+        {children}
+    </button>
+);
+
+const FilterDropdown = ({ label, value, onChange, options, icon: Icon }) => (
+    <div className="relative">
+        <label htmlFor={label} className="sr-only">{label}</label>
+        <div className="flex items-center">
+            {Icon && <Icon size={16} className="text-gray-400 mr-2" />}
+            <select
+                id={label}
+                value={value}
+                onChange={(e) => onChange(e.target.value)}
+                className="bg-white border-0 rounded-md py-2 pl-2 pr-8 text-sm font-medium text-gray-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 appearance-none"
+            >
+                {options.map(opt => (<option key={opt} value={opt}>{opt}</option>))}
+            </select>
+            <ChevronDown size={16} className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
+        </div>
+    </div>
+);
+
+const Logo = ({ className = "h-8 w-auto" }) => {
+  const [showFallback, setShowFallback] = useState(false);
+  
+  if (showFallback) {
+    return <h1 className="ml-3 text-xl font-semibold text-gray-900">Velora Scents</h1>;
+  }
+  
+  return (
+    <img
+      src="Velora.pdf - 1.png"
+      alt="Velora Scents Logo"
+      className={className}
+      onError={() => setShowFallback(true)}
+    />
+  );
+};
+
+// --- Navigation Components ---
+
+const NavItem = ({ icon: Icon, label, viewName, currentView, setView }) => (
+    <button
+        onClick={() => setView(viewName)}
+        className={`flex items-center w-full px-4 py-2.5 rounded-md text-sm font-medium ${
+            currentView === viewName
+                ? 'bg-indigo-50 text-indigo-700'
+                : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900'
+        }`}
+    >
+        <Icon size={20} className={`mr-3 ${currentView === viewName ? 'text-indigo-600' : 'text-gray-400'}`} />
+        {label}
+    </button>
+);
+
+const Sidebar = ({ view, setView, userId, auth }) => (
+    <aside className="hidden md:flex md:flex-col md:w-64 bg-white border-r border-gray-200 print:hidden">
+        <div className="flex items-center h-16 px-6 border-b border-gray-200">
+            <Logo className="h-10 w-auto" />
+        </div>
+        <nav className="flex-1 p-4 space-y-1">
+            <NavItem icon={LayoutDashboard} label="Dashboard" viewName="dashboard" currentView={view} setView={setView} />
+            <NavItem icon={Wallet} label="Transactions" viewName="transactions" currentView={view} setView={setView} />
+            <NavItem icon={Building} label="Vendors" viewName="vendors" currentView={view} setView={setView} />
+            <NavItem icon={BarChart3} label="Reports" viewName="reports" currentView={view} setView={setView} />
+            <NavItem icon={Settings} label="Settings" viewName="settings" currentView={view} setView={setView} />
+        </nav>
+        <div className="p-4 mt-auto border-t border-gray-200 space-y-4">
+             <button
+                onClick={async () => await signOut(auth)}
+                className={`flex items-center w-full px-4 py-2.5 rounded-md text-sm font-medium text-gray-600 hover:bg-gray-100 hover:text-gray-900`}
+            >
+                <LogOut size={20} className={`mr-3 text-gray-400`} />
+                Sign Out
+            </button>
+            <div>
+                <p className="text-xs text-gray-400">User ID:</p>
+                <p className="text-xs text-gray-500 font-mono break-all">{userId || '...loading'}</p>
+            </div>
+        </div>
+    </aside>
+);
+
+const MobileHeader = ({ setSidebarOpen, view, setView, selectedYear, availableYears, setSelectedYear, selectedBrand, availableBrands, setSelectedBrand }) => (
+    <header className="md:hidden flex flex-col bg-white shadow-sm print:hidden">
+        <div className="flex items-center justify-between h-16 px-4">
+            <div className="flex items-center">
+                <Logo className="h-10 w-auto" />
+            </div>
+            <button 
+                onClick={() => setSidebarOpen(true)} 
+                className="text-gray-500 hover:text-gray-900"
+                aria-label="Open menu"
+            >
+                <Menu size={24} />
+            </button>
+        </div>
+        <nav className="flex justify-around p-2 border-b border-gray-200 bg-gray-50">
+             <NavItemMobile icon={LayoutDashboard} label="Dashboard" viewName="dashboard" currentView={view} setView={setView} />
+            <NavItemMobile icon={Wallet} label="Transactions" viewName="transactions" currentView={view} setView={setView} />
+            <NavItemMobile icon={Building} label="Vendors" viewName="vendors" currentView={view} setView={setView} />
+            <NavItemMobile icon={BarChart3} label="Reports" viewName="reports" currentView={view} setView={setView} />
+            <NavItemMobile icon={Settings} label="Settings" viewName="settings" currentView={view} setView={setView} />
+        </nav>
+         <div className="p-3 flex items-center justify-center space-x-3 bg-white border-b border-gray-200">
+            <FilterDropdown
+                label="Brand"
+                icon={Tag}
+                value={selectedBrand}
+                onChange={(val) => setSelectedBrand(val)}
+                options={availableBrands}
+            />
+            <FilterDropdown
+                label="Year"
+                icon={Calendar}
+                value={selectedYear}
+                onChange={(val) => setSelectedYear(parseInt(val, 10))}
+                options={availableYears}
+            />
+        </div>
+    </header>
+);
+
+const NavItemMobile = ({ icon: Icon, label, viewName, currentView, setView }) => (
+     <button
+        onClick={() => setView(viewName)}
+        className={`flex flex-col items-center w-full px-2 py-1 rounded-md ${
+            currentView === viewName
+                ? 'text-indigo-700'
+                : 'text-gray-500 hover:text-gray-900'
+        }`}
+    >
+        <Icon size={20} />
+        <span className="text-xs font-medium">{label}</span>
+    </button>
+);
+
+const MobileSidebar = ({ isOpen, setOpen, view, setView, userId, auth }) => {
+    if (!isOpen) return null;
+    return (
+        <div className="fixed inset-0 bg-black bg-opacity-50 z-50 print:hidden" onClick={() => setOpen(false)}>
+            <aside className="fixed inset-y-0 left-0 w-64 bg-white z-50 flex flex-col" onClick={e => e.stopPropagation()}>
+                <div className="flex items-center h-16 px-6 border-b border-gray-200">
+                    <Logo className="h-10 w-auto" />
+                    <button 
+                        onClick={() => setOpen(false)} 
+                        className="ml-auto text-gray-500 hover:text-gray-900"
+                        aria-label="Close menu"
+                    >
+                        <X size={24} />
+                    </button>
+                </div>
+                <nav className="flex-1 p-4 space-y-1">
+                    <NavItem icon={LayoutDashboard} label="Dashboard" viewName="dashboard" currentView={view} setView={setView} />
+                    <NavItem icon={Wallet} label="Transactions" viewName="transactions" currentView={view} setView={setView} />
+                    <NavItem icon={Building} label="Vendors" viewName="vendors" currentView={view} setView={setView} />
+                    <NavItem icon={BarChart3} label="Reports" viewName="reports" currentView={view} setView={setView} />
+                    <NavItem icon={Settings} label="Settings" viewName="settings" currentView={view} setView={setView} />
+                </nav>
+                <div className="p-4 mt-auto border-t border-gray-200 space-y-4">
+                     <button
+                        onClick={async () => await signOut(auth)}
+                        className={`flex items-center w-full px-4 py-2.5 rounded-md text-sm font-medium text-gray-600 hover:bg-gray-100 hover:text-gray-900`}
+                    >
+                        <LogOut size={20} className={`mr-3 text-gray-400`} />
+                        Sign Out
+                    </button>
+                    <div>
+                        <p className="text-xs text-gray-400">User ID:</p>
+                        <p className="text-xs text-gray-500 font-mono break-all">{userId || '...loading'}</p>
+                    </div>
+                </div>
+            </aside>
+        </div>
+    );
+};
+
+const LoginView = ({ auth }) => {
+    const [email, setEmail] = useState('');
+    const [password, setPassword] = useState('');
+    const [isRegistering, setIsRegistering] = useState(false);
+    const [isLoading, setIsLoading] = useState(false);
+    const [error, setError] = useState('');
+
+    const handleSubmit = async (e) => {
+        e.preventDefault();
+        setIsLoading(true);
+        setError('');
+
+        if (isRegistering) {
+            if (!ALLOWED_EMAILS.includes(email.toLowerCase().trim())) {
+                setError("This email address is not authorized to register.");
+                setIsLoading(false);
+                return;
+            }
+            try {
+                await createUserWithEmailAndPassword(auth, email, password);
+            } catch (err) {
+                if (err.code === 'auth/email-already-in-use') {
+                    setError('This email is already in use. Try logging in.');
+                } else if (err.code === 'auth/weak-password') {
+                    setError('Password is too weak. Must be at least 6 characters.');
+                } else if (err.code === 'auth/operation-not-allowed') { 
+                    setError('Error: Email/Password sign-up is not enabled. Please enable it in your Firebase console (Authentication > Sign-in method).');
+                } else {
+                    setError(`Failed to register: ${err.message}`);
+                }
+                console.error("Registration error: ", err);
+            }
+        } else {
+            try {
+                await signInWithEmailAndPassword(auth, email, password);
+            } catch (err) {
+                if (err.code === 'auth/user-not-found' || err.code === 'auth/wrong-password' || err.code === 'auth/invalid-credential') {
+                    setError('Invalid email or password.');
+                } else if (err.code === 'auth/operation-not-allowed') {
+                    setError('Error: Email/Password sign-in is not enabled. Please enable it in your Firebase console.');
+                } else {
+                    setError(`Failed to log in: ${err.message}`);
+                }
+                console.error("Login error: ", err);
+            }
+        }
+        setIsLoading(false);
+    };
+
+    return (
+        <div className="flex items-center justify-center min-h-screen bg-gray-50 p-4">
+            <div className="w-full max-w-md space-y-8">
+                <div>
+                    <Logo className="mx-auto h-16 w-auto" />
+                    <h2 className="mt-6 text-center text-3xl font-bold tracking-tight text-gray-900">
+                        {isRegistering ? 'Create your account' : 'Sign in to your account'}
+                    </h2>
+                </div>
+                <form className="mt-8 space-y-6" onSubmit={handleSubmit}>
+                    <Card className="shadow-lg">
+                        <CardContent className="space-y-5">
+                            {error && (
+                                <div className="bg-red-100 border border-red-300 text-red-700 p-3 rounded-md text-sm">
+                                    {error}
+                                </div>
+                            )}
+                            <InputWithIcon
+                                icon={User}
+                                label="Email address"
+                                name="email"
+                                type="email"
+                                autoComplete="email"
+                                required
+                                placeholder="Email address"
+                                value={email}
+                                onChange={(e) => setEmail(e.target.value)}
+                            />
+                            <InputWithIcon
+                                icon={Lock}
+                                label="Password"
+                                name="password"
+                                type="password"
+                                autoComplete="current-password"
+                                required
+                                placeholder="Password"
+                                value={password}
+                                onChange={(e) => setPassword(e.target.value)}
+                            />
+                            
+                            <Button type="submit" variant="primary" className="w-full" disabled={isLoading}>
+                                {isLoading ? (
+                                    <Loader2 className="animate-spin h-5 w-5" />
+                                ) : (
+                                    isRegistering ? 'Register' : 'Sign In'
+                                )}
+                            </Button>
+                        </CardContent>
+                    </Card>
+                </form>
+                <div className="text-center">
+                    <button
+                        onClick={() => { setIsRegistering(!isRegistering); setError(''); }}
+                        className="text-sm font-medium text-indigo-600 hover:text-indigo-500"
+                    >
+                        {isRegistering ? 'Already have an account? Sign in' : "Don't have an account? Register"}
+                    </button>
+                </div>
+            </div>
+        </div>
+    );
+};
+
+
+// --- Page-Level Components ---
+
+const TransactionForm = ({
+    db,
+    userId,
+    appId,
+    chartOfAccounts,
+    lists,
+    onClose,
+    editingTransaction,
+    products // --- NEW PROP ---
+}) => {
+    const [formData, setFormData] = useState({
+        date: formatDateForInput(new Date()),
+        account: '',
+        brand: 'Velora Scents',
+        description: '',
+        paymentMethod: 'Credit Card',
+        vendor: '',
+        qty: "1", 
+        unitPrice: "0", 
+        amount: 0,
+    });
+    const [accountType, setAccountType] = useState('');
+    const [isLoading, setIsLoading] = useState(false);
+    const [error, setError] = useState('');
+    // --- NEW STATE FOR PRODUCT LOGIC ---
+    const [isIncomeAccount, setIsIncomeAccount] = useState(false);
+    const [selectedProductId, setSelectedProductId] = useState('');
+
+    const transactionsCollection = collection(db, 'artifacts', appId, 'users', userId, 'transactions');
+
+    // Set defaults on load
+    useEffect(() => {
+        if (editingTransaction) {
+            setFormData({
+                date: formatDateForInput(editingTransaction.date),
+                account: editingTransaction.account,
+                brand: editingTransaction.brand,
+                description: editingTransaction.description,
+                paymentMethod: editingTransaction.paymentMethod,
+                vendor: editingTransaction.vendor || '',
+                qty: String(editingTransaction.qty || 1),
+                unitPrice: String(editingTransaction.unitPrice || 0),
+                amount: editingTransaction.amount,
+            });
+            const acc = chartOfAccounts.find(a => a.name === editingTransaction.account);
+            if (acc) setAccountType(acc.type);
+        } else if (chartOfAccounts.length > 0) {
+            const firstIncome = chartOfAccounts.find(a => a.type === 'Income');
+            const defaultAccount = firstIncome ? firstIncome.name : chartOfAccounts[0].name;
+            setFormData(f => ({
+                ...f,
+                account: defaultAccount,
+                date: formatDateForInput(new Date()),
+                brand: lists.brands[0] || 'Opus Heights',
+                paymentMethod: lists.paymentMethods[0] || 'Credit Card',
+                qty: "1", 
+                unitPrice: "0", 
+            }));
+            setAccountType(firstIncome ? firstIncome.type : chartOfAccounts[0].type);
+        }
+    }, [editingTransaction, chartOfAccounts, lists]);
+
+    const handleChange = (e) => {
+        const { name, value, type } = e.target;
+        
+        if (name === 'qty' || name === 'unitPrice') {
+            setFormData(prev => ({ ...prev, [name]: value }));
+        } else {
+            setFormData(prev => ({ ...prev, [name]: value }));
+        }
+
+        // --- NEW LOGIC ---
+        // If they change account, reset product selection
+        if (name === 'account') {
+            setSelectedProductId('');
+        }
+    };
+
+    // Auto-calculate total amount
+    useEffect(() => {
+        const { qty, unitPrice } = formData;
+        setFormData(prev => ({ ...prev, amount: (parseFloat(qty) || 0) * (parseFloat(unitPrice) || 0) }));
+    }, [formData.qty, formData.unitPrice]);
+
+    // Auto-update account type AND check if it's an Income account
+    useEffect(() => {
+        const acc = chartOfAccounts.find(a => a.name === formData.account);
+        if (acc) {
+            setAccountType(acc.type);
+            setIsIncomeAccount(acc.type === 'Income');
+        } else {
+            setIsIncomeAccount(false);
+        }
+    }, [formData.account, chartOfAccounts]);
+
+    // --- NEW: Auto-fill form when a product is selected ---
+    useEffect(() => {
+        if (selectedProductId) {
+            const product = products.find(p => p.id === selectedProductId);
+            if (product) {
+                setFormData(f => ({
+                    ...f,
+                    description: product.name,
+                    unitPrice: String(product.salePrice),
+                    // Amount is auto-calculated by the other effect
+                }));
+            }
+        } else {
+            // If they de-select ("Manual Sale"), clear the fields
+            setFormData(f => ({
+                ...f,
+                description: '',
+                unitPrice: '0',
+            }));
+        }
+    }, [selectedProductId, products]);
+
+
+    const handleSubmit = async (e) => {
+        e.preventDefault();
+        setIsLoading(true);
+        setError('');
+        if (!formData.account || !formData.date || !formData.brand) {
+            setError('Please fill in Date, Account, and Brand.');
+            setIsLoading(false);
+            return;
+        }
+
+        // --- BATCH WRITE LOGIC ---
+        // If it's a new transaction, it's an income account, AND a product is selected
+        if (!editingTransaction && isIncomeAccount && selectedProductId) {
+            const product = products.find(p => p.id === selectedProductId);
+            if (!product) {
+                setError("Selected product not found. Please refresh.");
+                setIsLoading(false);
+                return;
+            }
+            
+            const batch = writeBatch(db);
+            const qty = parseFloat(formData.qty) || 1;
+
+            // 1. Income Transaction
+            const incomeData = { 
+                ...formData, 
+                qty: qty, 
+                unitPrice: product.salePrice,
+                amount: qty * product.salePrice, 
+                type: "Income" 
+            };
+            const incomeRef = doc(collection(db, 'artifacts', appId, 'users', userId, 'transactions'));
+            batch.set(incomeRef, incomeData);
+
+            // 2. COGS Transaction
+            const cogsData = {
+                date: formData.date,
+                account: product.cogsAccount,
+                type: "COGS",
+                brand: formData.brand,
+                description: `COGS for ${product.name} (Qty: ${qty})`,
+                paymentMethod: "Internal", // Or "N/A"
+                vendor: "Internal COGS",
+                qty: qty,
+                unitPrice: product.unitCost,
+                amount: qty * product.unitCost
+            };
+            const cogsRef = doc(collection(db, 'artifacts', appId, 'users', userId, 'transactions'));
+            batch.set(cogsRef, cogsData);
+
+            // Commit the batch
+            try {
+                await batch.commit();
+                onClose();
+            } catch (err) {
+                console.error("Error committing batch transaction: ", err);
+                setError("Failed to save transaction batch. Please try again.");
+            } finally {
+                setIsLoading(false);
+            }
+
+        } else {
+            // --- NORMAL LOGIC (Update or Add Single) ---
+            const transactionData = { 
+                ...formData, 
+                qty: parseFloat(formData.qty) || 1, 
+                unitPrice: parseFloat(formData.unitPrice) || 0,
+                amount: formData.amount, 
+                type: accountType 
+            };
+            
+            try {
+                if (editingTransaction) {
+                    const docRef = doc(db, 'artifacts', appId, 'users', userId, 'transactions', editingTransaction.id);
+                    await updateDoc(docRef, transactionData);
+                } else {
+                    await addDoc(transactionsCollection, transactionData);
+                }
+                onClose();
+            } catch (err) {
+                console.error("Error saving transaction: ", err);
+                setError("Failed to save transaction. Please try again.");
+            } finally {
+                setIsLoading(false);
+            }
+        }
+    };
+
+    return (
+        <form onSubmit={handleSubmit} className="space-y-4">
+            {error && <div className="bg-red-100 border border-red-300 text-red-700 p-3 rounded-md">{error}</div>}
+            
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <Input label="Date" name="date" type="date" value={formData.date} onChange={handleChange} required />
+                <Select label="Account" name="account" value={formData.account} onChange={handleChange} required>
+                    <option value="" disabled>Select an account</option>
+                    {chartOfAccounts.map(acc => (
+                        <option key={acc.id || acc.name} value={acc.name}>{acc.name} ({acc.type})</option>
+                    ))}
+                </Select>
+            </div>
+
+            {/* --- NEW CONDITIONAL SECTION --- */}
+            {isIncomeAccount && !editingTransaction && (
+                <Select 
+                    label="Product (Optional)" 
+                    name="product" 
+                    value={selectedProductId} 
+                    onChange={(e) => setSelectedProductId(e.target.value)}
+                >
+                    <option value="">--- Manual Sale ---</option>
+                    {products.map(prod => (
+                        <option key={prod.id} value={prod.id}>{prod.name}</option>
+                    ))}
+                </Select>
+            )}
+            
+            <Input 
+                label="Description" 
+                name="description" 
+                placeholder="e.g., Packaging materials, TikTok ad spend" 
+                value={formData.description} 
+                onChange={handleChange}
+                disabled={!!selectedProductId} // Disable if a product is selected
+                readOnly={!!selectedProductId}
+                className={!!selectedProductId ? "bg-gray-100" : ""}
+            />
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <Select label="Brand" name="brand" value={formData.brand} onChange={handleChange} required>
+                    {(lists.brands || []).map(brand => (<option key={brand} value={brand}>{brand}</option>))}
+                </Select>
+                <Select label="Payment Method" name="paymentMethod" value={formData.paymentMethod} onChange={handleChange}>
+                    {(lists.paymentMethods || []).map(method => (<option key={method} value={method}>{method}</option>))}
+                </Select>
+            </div>
+            <Input label="Vendor / Customer" name="vendor" placeholder="e.g., Supply Land, Sam's Club" value={formData.vendor} onChange={handleChange} />
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <Input label="Qty" name="qty" type="text" inputMode="decimal" value={formData.qty} onChange={handleChange} />
+                <Input 
+                    label="Unit Price" 
+                    name="unitPrice" 
+                    type="text" 
+                    inputMode="decimal" 
+                    value={formData.unitPrice} 
+                    onChange={handleChange}
+                    disabled={!!selectedProductId} // Disable if a product is selected
+                    readOnly={!!selectedProductId}
+                    className={!!selectedProductId ? "bg-gray-100" : ""}
+                />
+                <Input
+                    label="Total Amount"
+                    name="amount"
+                    type="number"
+                    step="0.01"
+                    value={formData.amount}
+                    readOnly
+                    className="bg-gray-100 cursor-not-allowed"
+                    title="Total Amount is auto-calculated (Qty * Unit Price)"
+                />
+            </div>
+            <div className="flex justify-end pt-4 space-x-3">
+                <Button variant="secondary" onClick={onClose}>Cancel</Button>
+                <Button type="submit" variant="primary" disabled={isLoading}>
+                    {isLoading ? <Loader2 className="animate-spin h-5 w-5" /> : (editingTransaction ? 'Update' : 'Save Transaction')}
+                </Button>
+            </div>
+        </form>
+    );
+};
+
+const TransactionsView = ({
+    transactions,
+    openModalToCreate,
+    openModalToEdit,
+    deleteTransaction,
+    showSuccessMessage
+}) => {
+
+    const handleCopy = () => {
+        const dataToExport = transactions.map(tx => ({
+            date: tx.date,
+            account: tx.account,
+            type: tx.type,
+            description: tx.description || '',
+            brand: tx.brand,
+            paymentMethod: tx.paymentMethod,
+            vendor: tx.vendor || '',
+            qty: tx.qty,
+            unitPrice: tx.unitPrice,
+            amount: tx.amount
+        }));
+
+        const csvString = generateCSVString(dataToExport);
+        if (csvString) {
+            copyToClipboard(csvString)
+                .then(() => showSuccessMessage("Transactions copied to clipboard!"))
+                .catch(err => console.error("Failed to copy: ", err));
+        } else {
+            showSuccessMessage("No transactions to copy.");
+        }
+    };
+
+    return (
+        <div className="space-y-6">
+            <Card>
+                <CardHeader
+                    title="Transactions"
+                    subtitle={`Showing ${transactions.length} transactions for the selected period`}
+                    action={
+                        <div className="flex flex-col sm:flex-row space-y-2 sm:space-y-0 sm:space-x-2">
+                            <Button variant="secondary" onClick={handleCopy}>
+                                <Clipboard size={16} className="mr-2" />
+                                Copy as CSV
+                            </Button>
+                            <Button variant="primary" onClick={openModalToCreate}>
+                                <Plus size={18} className="mr-2" />
+                                Add Transaction
+                            </Button>
+                        </div>
+                    }
+                />
+                <div className="overflow-x-auto">
+                    <table className="min-w-full divide-y divide-gray-200">
+                        <thead className="bg-gray-50">
+                            <tr>
+                                <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Date</th>
+                                <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Account</th>
+                                <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Description</th>
+                                <th scope="col" className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Amount</th>
+                                <th scope="col" className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody className="bg-white divide-y divide-gray-200">
+                            {transactions.length === 0 ? (
+                                <tr>
+                                    <td colSpan="5" className="px-6 py-12 text-center text-gray-500">
+                                        No transactions found for this period.
+                                    </td>
+                                </tr>
+                            ) : (
+                                transactions.map((tx) => (
+                                    <tr key={tx.id} className="hover:bg-gray-50">
+                                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600">{tx.date}</td>
+                                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{tx.account}</td>
+                                        <td className="px-6 py-4 max-w-xs truncate text-sm text-gray-500" title={tx.description}>{tx.description}</td>
+                                        <td className={`px-6 py-4 whitespace-nowrap text-sm text-right font-medium ${
+                                            tx.type === 'Income' ? 'text-green-600' : 'text-red-600'
+                                        }`}>
+                                            {tx.type === 'Income' ? '' : '-'}{formatCurrency(tx.amount)}
+                                        </td>
+                                        <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
+                                            <DropdownMenu trigger={<MoreVertical size={18} />}>
+                                                <DropdownItem onClick={() => openModalToEdit(tx)}>
+                                                    <Edit2 size={14} className="mr-2" /> Edit
+                                                </DropdownItem>
+                                                <DropdownItem onClick={() => deleteTransaction(tx.id)} className="text-red-600 hover:bg-red-50">
+                                                    <Trash2 size={14} className="mr-2" /> Delete
+                                                </DropdownItem>
+                                            </DropdownMenu>
+                                        </td>
+                                    </tr>
+                                ))
+                            )}
+                        </tbody>
+                    </table>
+                </div>
+            </Card>
+        </div>
+    );
+};
+
+const StatCard = ({ title, amount, change, isPositive }) => (
+    <Card className="shadow-sm">
+        <CardContent>
+            <p className="text-sm font-medium text-gray-500">{title}</p>
+            <p className="text-3xl font-semibold text-gray-900 mt-1">{formatCurrency(amount, false)}</p>
+            {change != null && ( // Check for null or undefined
+                <p className={`text-sm mt-2 flex items-center ${isPositive ? 'text-green-600' : 'text-red-600'}`}>
+                    {isPositive ? <ArrowUpRight size={16} className="mr-1" /> : <ArrowDownRight size={16} className="mr-1" />}
+                    {change}% vs last period
+                </p>
+            )}
+        </CardContent>
+    </Card>
+);
+
+const MonthlyBarChart = ({ data }) => {
+    const maxVal = useMemo(() => {
+        const allValues = data.flatMap(d => [d.income, d.cogs + d.expense]);
+        const max = Math.max(...allValues, 1); // Avoid division by zero
+        return Math.ceil(max / 1000) * 1000; // Round up to nearest 1000
+    }, [data]);
+
+    const formatYAxis = (val) => `${val / 1000}k`;
+
+    return (
+        <Card>
+            <CardHeader title="Monthly Performance" subtitle="Income (Green) vs. Expenses (Red)" />
+            <CardContent className="h-96 flex overflow-x-auto">
+                <div className="flex flex-col justify-between h-full text-xs text-gray-500 pr-2">
+                    <span>{formatYAxis(maxVal)}</span>
+                    <span>{formatYAxis(maxVal / 2)}</span>
+                    <span>$0k</span>
+                </div>
+                <div className="flex-1 grid grid-cols-12 gap-2 h-full border-l border-gray-200 pl-2 min-w-[500px]">
+                    {data.map(month => {
+                        const incomeHeight = maxVal === 0 ? 0 : (month.income / maxVal) * 100;
+                        const expenseHeight = maxVal === 0 ? 0 : ((month.cogs + month.expense) / maxVal) * 100;
+                        return (
+                            <div key={month.month} className="flex flex-col items-center justify-end">
+                                <div className="flex items-end h-full w-full" title={`${month.month}\nIncome: ${formatCurrency(month.income)}\nExpenses: ${formatCurrency(month.cogs + month.expense)}`}>
+                                    <div
+                                        className="w-1/2 bg-green-400 hover:bg-green-500 rounded-t-sm"
+                                        style={{ height: `${incomeHeight}%` }}
+                                    ></div>
+                                    <div
+                                        className="w-1/2 bg-red-400 hover:bg-red-500 rounded-t-sm"
+                                        style={{ height: `${expenseHeight}%` }}
+                                    ></div>
+                                </div>
+                                <span className="text-xs text-gray-500 mt-1">{month.month}</span>
+                            </div>
+                        );
+                    })}
+                </div>
+            </CardContent>
+        </Card>
+    );
+};
+
+const RecentTransactions = ({ transactions, setView, openModalToEdit }) => (
+    <Card>
+        <CardHeader
+            title="Recent Transactions"
+            action={
+                <button onClick={() => setView('transactions')} className="text-sm font-medium text-indigo-600 hover:text-indigo-800">
+                    View all <span aria-hidden="true">&rarr;</span>
+                </button>
+            }
+        />
+        <ul className="divide-y divide-gray-200">
+            {transactions.slice(0, 5).map(tx => (
+                <li key={tx.id} className="flex justify-between items-center p-4 hover:bg-gray-50 group">
+                    <div>
+                        <p className="text-sm font-medium text-gray-900">{tx.account}</p>
+                        <p className="text-sm text-gray-500">{tx.description || 'No description'}</p>
+                    </div>
+                    <div className="flex items-center space-x-4">
+                        <p className={`text-sm font-medium ${tx.type === 'Income' ? 'text-green-600' : 'text-red-600'}`}>
+                            {tx.type === 'Income' ? '+' : '-'}{formatCurrency(tx.amount)}
+                        </p>
+                        <button 
+                            onClick={() => openModalToEdit(tx)} 
+                            className="text-gray-400 hover:text-indigo-600 opacity-0 group-hover:opacity-100 transition-opacity"
+                            aria-label={`Edit transaction ${tx.description}`}
+                        >
+                            <Edit2 size={16} />
+                        </button>
+                    </div>
+                </li>
+            ))}
+            {transactions.length === 0 && (
+                <li className="p-4 text-center text-sm text-gray-500">No recent transactions.</li>
+            )}
+        </ul>
+    </Card>
+);
+
+const DashboardView = ({ allTransactions, chartOfAccounts, selectedYear, selectedBrand, setView, openModalToEdit }) => {
+
+    const summaries = useMemo(() => {
+        let totalIncome = 0;
+        let totalCogs = 0;
+        let totalExpense = 0;
+        let prevPeriodNetProfit = 0;
+
+        const monthlyData = MONTH_NAMES.map((name, index) => ({
+            month: name, monthIndex: index, income: 0, cogs: 0, expense: 0, net: 0,
+        }));
+        
+        const filteredTransactions = allTransactions.filter(tx => {
+            const txDate = new Date(tx.date);
+            const txYear = txDate.getFullYear();
+            
+            if (txYear === selectedYear - 1 && (selectedBrand === 'All' || tx.brand === selectedBrand)) {
+                if (tx.type === 'Income') prevPeriodNetProfit += tx.amount;
+                else prevPeriodNetProfit -= tx.amount;
+            }
+
+            const yearMatch = txYear === selectedYear;
+            const brandMatch = selectedBrand === 'All' || tx.brand === selectedBrand;
+            return yearMatch && brandMatch;
+        });
+
+        for (const tx of filteredTransactions) {
+            const amount = tx.amount || 0;
+            const monthIndex = new Date(tx.date).getMonth();
+            
+            if (tx.type === 'Income') {
+                totalIncome += amount;
+                if(monthlyData[monthIndex]) monthlyData[monthIndex].income += amount;
+            } else if (tx.type === 'COGS') {
+                totalCogs += amount;
+                if(monthlyData[monthIndex]) monthlyData[monthIndex].cogs += amount;
+            } else if (tx.type === 'Expense') {
+                totalExpense += amount;
+                if(monthlyData[monthIndex]) monthlyData[monthIndex].expense += amount;
+            }
+        }
+        monthlyData.forEach(month => { month.net = month.income - month.cogs - month.expense; });
+        const totalExpenses = totalCogs + totalExpense;
+        const netProfit = totalIncome - totalExpenses;
+        
+        let profitChange = null;
+        if (prevPeriodNetProfit !== 0) {
+             profitChange = ((netProfit - prevPeriodNetProfit) / Math.abs(prevPeriodNetProfit)) * 100;
+             profitChange = parseFloat(profitChange.toFixed(1));
+        }
+        
+        const recentTransactions = filteredTransactions.slice(0, 5); 
+
+        return {
+            yearly: { totalIncome, totalCogs, totalExpense, totalExpenses, netProfit, profitChange },
+            monthly: monthlyData,
+            recent: recentTransactions
+        };
+    }, [allTransactions, selectedYear, selectedBrand]);
+
+    const { yearly, monthly, recent } = summaries;
+
+    return (
+        <div className="space-y-6">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <StatCard
+                    title="Net Profit"
+                    amount={yearly.netProfit}
+                    change={yearly.profitChange}
+                    isPositive={yearly.netProfit >= 0}
+                />
+                <StatCard
+                    title="Total Income"
+                    amount={yearly.totalIncome}
+                    isPositive={true}
+                />
+                <StatCard
+                    title="Total Expenses"
+                    amount={yearly.totalExpenses}
+                    isPositive={false}
+                />
+            </div>
+            
+            <MonthlyBarChart data={monthly} />
+            
+            <RecentTransactions
+                transactions={recent} 
+                setView={setView}
+                openModalToEdit={openModalToEdit}
+            />
+        </div>
+    );
+};
+
+// --- Reports View Components ---
+
+const MonthlySummaryTable = ({ data }) => (
+    <Card>
+        <CardHeader title="Monthly Summary" />
+        <div className="overflow-x-auto">
+            <table className="min-w-full divide-y divide-gray-200">
+                <thead className="bg-gray-50">
+                    <tr>
+                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Month</th>
+                        <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Income</th>
+                        <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">COGS</th>
+                        <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Expenses</th>
+                        <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Net Profit</th>
+                    </tr>
+                </thead>
+                <tbody className="bg-white divide-y divide-gray-200">
+                    {data.map((month) => (
+                        <tr key={month.month}>
+                            <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{month.month}</td>
+                            <td className="px-6 py-4 whitespace-nowrap text-sm text-right text-green-600">{formatCurrency(month.income)}</td>
+                            <td className="px-6 py-4 whitespace-nowrap text-sm text-right text-yellow-600">{formatCurrency(month.cogs)}</td>
+                            <td className="px-6 py-4 whitespace-nowrap text-sm text-right text-red-600">{formatCurrency(month.expense)}</td>
+                            <td className={`px-6 py-4 whitespace-nowrap text-sm text-right font-semibold ${month.net >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+                                {formatCurrency(month.net)}
+                            </td>
+                        </tr>
+                    ))}
+                </tbody>
+            </table>
+        </div>
+    </Card>
+);
+
+const CategorySummaryTable = ({ data, showSuccessMessage }) => { 
+
+    const handleCopy = () => {
+        const dataToExport = data
+            .filter(cat => cat.total !== 0) 
+            .map(cat => ({
+                account: cat.name,
+                type: cat.type,
+                total: cat.total
+            }));
+        
+        const csvString = generateCSVString(dataToExport);
+        if (csvString) {
+            copyToClipboard(csvString)
+                .then(() => showSuccessMessage("Report data copied to clipboard!"))
+                .catch(err => console.error("Failed to copy: ", err));
+        } else {
+            showSuccessMessage("No data to copy.");
+        }
+    };
+
+    return (
+        <Card>
+            <CardHeader
+                title="Category Breakdown (Tax Report)"
+                action={
+                    <Button variant="secondary" onClick={handleCopy}>
+                        <Clipboard size={16} className="mr-2" />
+                        Copy as CSV
+                    </Button>
+                }
+            />
+            <div className="overflow-x-auto">
+                <table className="min-w-full divide-y divide-gray-200">
+                    <thead className="bg-gray-50">
+                        <tr>
+                            <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Account</th>
+                            <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Type</th>
+                            <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Total Amount</th>
+                        </tr>
+                    </thead>
+                    <tbody className="bg-white divide-y divide-gray-200">
+                        {['Income', 'COGS', 'Expense'].map(type => (
+                            <Fragment key={type}>
+                                <tr className="bg-gray-50">
+                                    <td colSpan="3" className="px-6 py-2 text-sm font-semibold text-gray-900">{type}</td>
+                                </tr>
+                                {data.filter(cat => cat.type === type && cat.total !== 0).length === 0 ? (
+                                    <tr><td colSpan="3" className="px-6 py-3 text-sm text-gray-500 italic">No {type} for this period.</td></tr>
+                                ) : (
+                                    data.filter(cat => cat.type === type && cat.total !== 0).map((cat) => (
+                                        <tr key={cat.name} className="hover:bg-gray-50">
+                                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{cat.name}</td>
+                                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{cat.type}</td>
+                                            <td className={`px-6 py-4 whitespace-nowrap text-sm text-right font-medium ${
+                                                type === 'Income' ? 'text-green-600' : 'text-red-600'
+                                            }`}>
+                                                {formatCurrency(cat.total)}
+                                            </td>
+                                        </tr>
+                                    ))
+                                )}
+                            </Fragment>
+                        ))}
+                    </tbody>
+                </table>
+            </div>
+        </Card>
+    );
+};
+
+const ReportsView = ({ transactions, chartOfAccounts, showSuccessMessage }) => { 
+    
+    const summaries = useMemo(() => {
+        const monthlyData = MONTH_NAMES.map((name, index) => ({
+            month: name, monthIndex: index, income: 0, cogs: 0, expense: 0, net: 0,
+        }));
+        const categoryData = chartOfAccounts.map(acc => ({
+            name: acc.name, type: acc.type, total: 0,
+        }));
+        
+        for (const tx of transactions) {
+            const amount = tx.amount || 0;
+            const monthIndex = new Date(tx.date).getMonth();
+            if (tx.type === 'Income') { if(monthlyData[monthIndex]) monthlyData[monthIndex].income += amount; }
+            else if (tx.type === 'COGS') { if(monthlyData[monthIndex]) monthlyData[monthIndex].cogs += amount; }
+            else if (tx.type === 'Expense') { if(monthlyData[monthIndex]) monthlyData[monthIndex].expense += amount; }
+            
+            const category = categoryData.find(c => c.name === tx.account);
+            if (category) category.total += amount;
+        }
+        monthlyData.forEach(month => { month.net = month.income - month.cogs - month.expense; });
+        return { monthly: monthlyData, category: categoryData };
+    }, [transactions, chartOfAccounts]);
+
+    return (
+        <div className="space-y-6">
+            <MonthlySummaryTable data={summaries.monthly} />
+            <CategorySummaryTable data={summaries.category} showSuccessMessage={showSuccessMessage} />
+        </div>
+    );
+};
+
+const VendorsView = ({ transactions, openModalToEdit }) => {
+    const [selectedVendor, setSelectedVendor] = useState(null);
+
+    const vendorSummary = useMemo(() => {
+        const vendorMap = new Map();
+        transactions.forEach(tx => {
+            const vendorName = tx.vendor || "N/A"; 
+            if (!vendorMap.has(vendorName)) {
+                vendorMap.set(vendorName, { name: vendorName, total: 0, count: 0 });
+            }
+            
+            const summary = vendorMap.get(vendorName);
+            summary.count += 1;
+            if (tx.type === 'Income') {
+                summary.total += tx.amount;
+            } else {
+                summary.total -= tx.amount;
+            }
+        });
+        return Array.from(vendorMap.values()).sort((a, b) => Math.abs(b.total) - Math.abs(a.total));
+    }, [transactions]);
+
+    const transactionsForSelectedVendor = useMemo(() => {
+        if (!selectedVendor) return [];
+        return transactions
+            .filter(tx => (tx.vendor || "N/A") === selectedVendor.name)
+            .sort((a, b) => new Date(b.date) - new Date(a.date));
+    }, [transactions, selectedVendor]);
+
+    if (selectedVendor) {
+        return (
+            <Card>
+                <CardHeader
+                    title={selectedVendor.name}
+                    subtitle={`Net total of ${formatCurrency(selectedVendor.total)} over ${selectedVendor.count} transactions`}
+                    action={
+                        <Button variant="secondary" onClick={() => setSelectedVendor(null)}>
+                            <ArrowLeft size={16} className="mr-2" />
+                            Back to Summary
+                        </Button>
+                    }
+                />
+                <CardContent>
+                    <ul className="divide-y divide-gray-200">
+                        {transactionsForSelectedVendor.map(tx => (
+                            <li key={tx.id} className="flex justify-between items-center p-4 hover:bg-gray-50 group">
+                                <div>
+                                    <p className="text-sm font-medium text-gray-900">{tx.date} - {tx.account}</p>
+                                    <p className="text-sm text-gray-500">{tx.description || 'No description'}</p>
+                                </div>
+                                <div className="flex items-center space-x-4">
+                                    <p className={`text-sm font-medium ${tx.type === 'Income' ? 'text-green-600' : 'text-red-600'}`}>
+                                        {tx.type === 'Income' ? '+' : '-'}{formatCurrency(tx.amount)}
+                                    </p>
+                                    <button 
+                                        onClick={() => openModalToEdit(tx)} 
+                                        className="text-gray-400 hover:text-indigo-600 opacity-0 group-hover:opacity-100 transition-opacity"
+                                        aria-label={`Edit transaction ${tx.description}`}
+                                    >
+                                        <Edit2 size={16} />
+                                    </button>
+                                </div>
+                            </li>
+                        ))}
+                    </ul>
+                </CardContent>
+            </Card>
+        );
+    }
+
+    return (
+        <Card>
+            <CardHeader
+                title="Vendor & Customer Report"
+                subtitle={`Showing ${vendorSummary.length} unique vendors for the selected period`}
+            />
+            <div className="overflow-x-auto">
+                <table className="min-w-full divide-y divide-gray-200">
+                    <thead className="bg-gray-50">
+                        <tr>
+                            <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Vendor / Customer</th>
+                            <th scope="col" className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Net Total</th>
+                            <th scope="col" className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Transactions</th>
+                        </tr>
+                    </thead>
+                    <tbody className="bg-white divide-y divide-gray-200">
+                        {vendorSummary.length === 0 ? (
+                            <tr>
+                                <td colSpan="3" className="px-6 py-12 text-center text-gray-500">
+                                    No vendor data found for this period.
+                                </td>
+                            </tr>
+                        ) : (
+                            vendorSummary.map((vendor) => (
+                                <tr key={vendor.name} className="hover:bg-gray-50 cursor-pointer" onClick={() => setSelectedVendor(vendor)}>
+                                    <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-indigo-600 hover:text-indigo-800">
+                                        {vendor.name}
+                                    </td>
+                                    <td className={`px-6 py-4 whitespace-nowrap text-sm text-right font-medium ${
+                                        vendor.total >= 0 ? 'text-green-600' : 'text-red-600'
+                                    }`}>
+                                        {formatCurrency(vendor.total)}
+                                    </td>
+                                    <td className="px-6 py-4 whitespace-nowrap text-sm text-right text-gray-500">
+                                        {vendor.count}
+                                    </td>
+                                </tr>
+                            ))
+                        )}
+                    </tbody>
+                </table>
+            </div>
+        </Card>
+    );
+};
+
+const ChartOfAccountsManager = ({ chartOfAccounts, onSave, onDelete }) => {
+    const [name, setName] = useState('');
+    const [type, setType] = useState('Expense');
+    const [notes, setNotes] = useState('');
+    const [editingAccount, setEditingAccount] = useState(null);
+    const [isLoading, setIsLoading] = useState(false);
+    
+    const clearForm = () => { setName(''); setType('Expense'); setNotes(''); setEditingAccount(null); };
+
+    const handleEdit = (acc) => { setEditingAccount(acc); setName(acc.name); setType(acc.type); setNotes(acc.notes || ''); };
+
+    const handleDelete = async (id) => {
+        setIsLoading(true);
+        await onDelete(id);
+        setIsLoading(false);
+    };
+
+    const handleSubmit = async (e) => {
+        e.preventDefault();
+        setIsLoading(true);
+        const data = { name, type, notes };
+        await onSave(data, editingAccount ? editingAccount.id : null);
+        clearForm();
+        setIsLoading(false);
+    };
+
+    return (
+        <Card>
+            <CardHeader title="Chart of Accounts" />
+            <CardContent>
+                <form onSubmit={handleSubmit} className="mb-6 p-4 bg-gray-50 rounded-lg space-y-4">
+                    <h4 className="text-md font-medium text-gray-900">{editingAccount ? 'Edit Account' : 'Add New Account'}</h4>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        <Input label="Account Name" name="accName" type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g., Office Supplies" required />
+                        <Select label="Type" name="accType" value={type} onChange={(e) => setType(e.target.value)}>
+                            <option value="Income">Income</option>
+                            <option value="COGS">COGS</option>
+                            <option value="Expense">Expense</option>
+                        </Select>
+                        <Input label="Notes" name="accNotes" type="text" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Optional notes" />
+                    </div>
+                    <div className="flex justify-end space-x-3">
+                        {editingAccount && <Button variant="secondary" onClick={clearForm}>Cancel Edit</Button>}
+                        <Button type="submit" variant="primary" disabled={isLoading}>
+                            {isLoading ? <Loader2 className="animate-spin h-5 w-5" /> : (editingAccount ? 'Update' : 'Add')}
+                        </Button>
+                    </div>
+                </form>
+                <ul className="divide-y divide-gray-200">
+                    {chartOfAccounts.map(acc => (
+                        <li key={acc.id} className="flex justify-between items-center py-3">
+                            <div>
+                                <p className="text-sm font-medium text-gray-900">{acc.name}</p>
+                                <p className="text-xs text-gray-500">{acc.notes || 'No notes'}</p>
+                            </div>
+                            <div className="flex items-center space-x-3">
+                                <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${
+                                    acc.type === 'Income' ? 'bg-green-100 text-green-800' :
+                                    acc.type === 'COGS' ? 'bg-yellow-100 text-yellow-800' :
+                                    'bg-red-100 text-red-800'
+                                }`}>{acc.type}</span>
+                                <button 
+                                    onClick={() => handleEdit(acc)} 
+                                    className="text-blue-600 hover:text-blue-800"
+                                    aria-label={`Edit account ${acc.name}`}
+                                >
+                                    <Edit2 size={16} />
+                                </button>
+                                <button 
+                                    onClick={() => handleDelete(acc.id)} 
+                                    className="text-red-600 hover:text-red-800"
+                                    aria-label={`Delete account ${acc.name}`}
+                                >
+                                    <Trash2 size={16} />
+                                </button>
+                            </div>
+                        </li>
+                    ))}
+                </ul>
+            </CardContent>
+        </Card>
+    );
+};
+
+const ListManager = ({ lists, onSave }) => {
+    const [listName, setListName] = useState('brands');
+    const [newItem, setNewItem] = useState('');
+    const currentList = lists[listName] || [];
+
+    const handleAddItem = async (e) => {
+        e.preventDefault();
+        if (!newItem.trim()) return;
+        const updatedList = [...currentList, newItem.trim()];
+        await onSave(listName, updatedList);
+        setNewItem('');
+    };
+    
+    const handleDeleteItem = async (itemToDelete) => {
+        const updatedList = currentList.filter(item => item !== itemToDelete);
+        await onSave(listName, updatedList);
+    };
+
+    return (
+        <Card>
+            <CardHeader title="Manage Lists" />
+            <CardContent>
+                <Select label="Select List to Manage" name="listSelect" value={listName} onChange={(e) => setListName(e.target.value)} className="mb-4">
+                    <option value="brands">Brands</option>
+                    <option value="paymentMethods">Payment Methods</option>
+                </Select>
+                <form onSubmit={handleAddItem} className="flex mb-4 space-x-2">
+                    <Input
+                        label={null}
+                        name="newItem"
+                        type="text"
+                        value={newItem}
+                        onChange={(e) => setNewItem(e.target.value)}
+                        placeholder={`Add new ${listName === 'brands' ? 'brand' : 'payment method'}`}
+                        className="flex-1"
+                        aria-label="New item name"
+                    />
+                    <Button type="submit" variant="primary">Add</Button>
+                </form>
+                <ul className="divide-y divide-gray-200">
+                    {currentList.map(item => (
+                        <li key={item} className="flex justify-between items-center py-2">
+                            <span className="text-sm text-gray-700">{item}</span>
+                            <button 
+                                onClick={() => handleDeleteItem(item)} 
+                                className="text-red-500 hover:text-red-700"
+                                aria-label={`Delete item ${item}`}
+                            >
+                                <Trash2 size={16} />
+                            </button>
+                        </li>
+                    ))}
+                </ul>
+            </CardContent>
+        </Card>
+    );
+};
+
+// --- NEW PRODUCT MANAGER COMPONENT ---
+const ProductManager = ({ products, chartOfAccounts, onSave, onDelete }) => {
+    const [formData, setFormData] = useState({
+        name: '',
+        salePrice: '0',
+        unitCost: '0',
+        cogsAccount: ''
+    });
+    const [editingProduct, setEditingProduct] = useState(null);
+    const [isLoading, setIsLoading] = useState(false);
+
+    const cogsAccounts = useMemo(() => {
+        return chartOfAccounts.filter(acc => acc.type === 'COGS');
+    }, [chartOfAccounts]);
+
+    // Set default COGS account
+    useEffect(() => {
+        if (cogsAccounts.length > 0 && !formData.cogsAccount) {
+            setFormData(f => ({ ...f, cogsAccount: cogsAccounts[0].name }));
+        }
+    }, [cogsAccounts, formData.cogsAccount]);
+
+    const clearForm = () => {
+        setFormData({
+            name: '',
+            salePrice: '0',
+            unitCost: '0',
+            cogsAccount: cogsAccounts.length > 0 ? cogsAccounts[0].name : ''
+        });
+        setEditingProduct(null);
+    };
+
+    const handleEdit = (prod) => {
+        setEditingProduct(prod);
+        setFormData({
+            name: prod.name,
+            salePrice: String(prod.salePrice),
+            unitCost: String(prod.unitCost),
+            cogsAccount: prod.cogsAccount
+        });
+    };
+
+    const handleDelete = async (id) => {
+        setIsLoading(true);
+        await onDelete(id);
+        setIsLoading(false);
+    };
+
+    const handleSubmit = async (e) => {
+        e.preventDefault();
+        setIsLoading(true);
+        const data = {
+            ...formData,
+            salePrice: parseFloat(formData.salePrice) || 0,
+            unitCost: parseFloat(formData.unitCost) || 0
+        };
+        await onSave(data, editingProduct ? editingProduct.id : null);
+        clearForm();
+        setIsLoading(false);
+    };
+
+    return (
+        <Card>
+            <CardHeader title="Products" />
+            <CardContent>
+                <form onSubmit={handleSubmit} className="mb-6 p-4 bg-gray-50 rounded-lg space-y-4">
+                    <h4 className="text-md font-medium text-gray-900">{editingProduct ? 'Edit Product' : 'Add New Product'}</h4>
+                    <Input 
+                        label="Product Name" 
+                        name="name" 
+                        type="text" 
+                        value={formData.name} 
+                        onChange={(e) => setFormData({...formData, name: e.target.value})} 
+                        placeholder="e.g., Velora Scents 50ml" 
+                        required 
+                    />
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        <Input 
+                            label="Sale Price" 
+                            name="salePrice" 
+                            type="text" 
+                            inputMode="decimal"
+                            value={formData.salePrice} 
+                            onChange={(e) => setFormData({...formData, salePrice: e.target.value})} 
+                            required 
+                        />
+                        <Input 
+                            label="Unit Cost (Your COGS)" 
+                            name="unitCost" 
+                            type="text" 
+                            inputMode="decimal"
+                            value={formData.unitCost} 
+                            onChange={(e) => setFormData({...formData, unitCost: e.target.value})} 
+                            required 
+                        />
+                        <Select 
+                            label="Linked COGS Account" 
+                            name="cogsAccount" 
+                            value={formData.cogsAccount} 
+                            onChange={(e) => setFormData({...formData, cogsAccount: e.target.value})}
+                            required
+                        >
+                            {cogsAccounts.length === 0 && <option disabled>Create a "COGS" account first</option>}
+                            {cogsAccounts.map(acc => (
+                                <option key={acc.id} value={acc.name}>{acc.name}</option>
+                            ))}
+                        </Select>
+                    </div>
+                    <div className="flex justify-end space-x-3">
+                        {editingProduct && <Button type="button" variant="secondary" onClick={clearForm}>Cancel Edit</Button>}
+                        <Button type="submit" variant="primary" disabled={isLoading || cogsAccounts.length === 0}>
+                            {isLoading ? <Loader2 className="animate-spin h-5 w-5" /> : (editingProduct ? 'Update' : 'Add')}
+                        </Button>
+                    </div>
+                </form>
+                <ul className="divide-y divide-gray-200">
+                    {products.map(prod => (
+                        <li key={prod.id} className="flex justify-between items-center py-3">
+                            <div>
+                                <p className="text-sm font-medium text-gray-900">{prod.name}</p>
+                                <p className="text-xs text-gray-500">
+                                    Price: {formatCurrency(prod.salePrice)} | Cost: {formatCurrency(prod.unitCost)} | COGS: {prod.cogsAccount}
+                                </p>
+                            </div>
+                            <div className="flex items-center space-x-3">
+                                <button 
+                                    onClick={() => handleEdit(prod)} 
+                                    className="text-blue-600 hover:text-blue-800"
+                                    aria-label={`Edit product ${prod.name}`}
+                                >
+                                    <Edit2 size={16} />
+                                </button>
+                                <button 
+                                    onClick={() => handleDelete(prod.id)} 
+                                    className="text-red-600 hover:text-red-800"
+                                    aria-label={`Delete product ${prod.name}`}
+                                >
+                                    <Trash2 size={16} />
+                                </button>
+                            </div>
+                        </li>
+                    ))}
+                </ul>
+            </CardContent>
+        </Card>
+    );
+};
+
+const DangerZone = ({ onReset }) => {
+    const [isConfirming, setIsConfirming] = useState(false);
+    const [isLoading, setIsLoading] = useState(false);
+
+    const handleReset = async () => {
+        setIsLoading(true);
+        await onReset();
+        setIsLoading(false);
+        setIsConfirming(false);
+    };
+
+    return (
+        <Card className="border-red-300 border">
+            <CardHeader title="Danger Zone" />
+            <CardContent className="space-y-4">
+                <p className="text-sm text-gray-700">
+                    This will **delete all** current transactions, accounts, and products, then replace them
+                    with the data from your spreadsheet. This action cannot be undone.
+                </p>
+                {!isConfirming ? (
+                    <Button variant="danger" onClick={() => setIsConfirming(true)}>
+                        <AlertTriangle size={16} className="mr-2" />
+                        Reset & Import Spreadsheet Data
+                    </Button>
+                ) : (
+                    <div className="flex flex-col sm:flex-row sm:items-center sm:space-x-3 space-y-2 sm:space-y-0 p-4 bg-red-50 rounded-lg">
+                        <p className="text-sm font-medium text-red-700">Are you sure?</p>
+                        <div className="flex space-x-3">
+                            <Button variant="secondary" onClick={() => setIsConfirming(false)} disabled={isLoading}>
+                                Cancel
+                            </Button>
+                            <Button variant="danger" onClick={handleReset} disabled={isLoading}>
+                                {isLoading ? <Loader2 className="animate-spin h-5 w-5" /> : 'Confirm Reset'}
+                            </Button>
+                        </div>
+                    </div>
+                )}
+            </CardContent>
+        </Card>
+    );
+};
+
+
+const SettingsView = ({
+    chartOfAccounts,
+    lists,
+    products, // --- NEW PROP ---
+    onSaveAccount,
+    onDeleteAccount,
+    onSaveList,
+    onSaveProduct, // --- NEW PROP ---
+    onDeleteProduct, // --- NEW PROP ---
+    onDataReset
+}) => (
+    <div className="space-y-6">
+        <ChartOfAccountsManager
+            chartOfAccounts={chartOfAccounts}
+            onSave={onSaveAccount}
+            onDelete={onDeleteAccount}
+        />
+        {/* --- NEW COMPONENT ADDED --- */}
+        <ProductManager
+            products={products}
+            chartOfAccounts={chartOfAccounts}
+            onSave={onSaveProduct}
+            onDelete={onDeleteProduct}
+        />
+        <ListManager
+            lists={lists}
+            onSave={onSaveList}
+        />
+        <DangerZone onReset={onDataReset} />
+    </div>
+);
+
+// --- Main App Component ---
+
+const App = () => {
+    // Firebase State
+    const [db, setDb] = useState(null);
+    const [auth, setAuth] = useState(null);
+    const [userId, setUserId] = useState(null);
+    const [isAuthReady, setIsAuthReady] = useState(false); 
+    const [isLoading, setIsLoading] = useState(true); 
+    const [error, setError] = useState(null);
+    const [appId, setAppId] = useState('default-app-id');
+    
+    // Global App State
+    const [view, setView] = useState('dashboard');
+    const [isSidebarOpen, setSidebarOpen] = useState(false);
+    
+    // Data State
+    const [transactions, setTransactions] = useState([]);
+    const [chartOfAccounts, setChartOfAccounts] = useState([]);
+    const [lists, setLists] = useState({ brands: [], paymentMethods: [] });
+    const [products, setProducts] = useState([]); // --- NEW STATE ---
+    
+    // Global Filters
+    const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
+    const [selectedBrand, setSelectedBrand] = useState('All');
+
+    // Global Modal State
+    const [isModalOpen, setIsModalOpen] = useState(false);
+    const [editingTransaction, setEditingTransaction] = useState(null);
+    
+    const [successMessage, setSuccessMessage] = useState('');
+
+    const showSuccessMessage = (message) => {
+        setSuccessMessage(message);
+    };
+
+    // --- Memoized Derived State ---
+    const availableYears = useMemo(() => {
+        const years = new Set(transactions.map(tx => new Date(tx.date).getFullYear()));
+        years.add(new Date().getFullYear()); 
+        if (SPREADSHEET_TRANSACTIONS.length > 0) {
+             SPREADSHEET_TRANSACTIONS.forEach(tx => years.add(new Date(tx.date).getFullYear()));
+        }
+        return Array.from(years).sort((a, b) => b - a);
+    }, [transactions]);
+    
+    const availableBrands = useMemo(() => ['All', ...lists.brands], [lists.brands]);
+    
+    const filteredTransactions = useMemo(() => {
+        return transactions.filter(tx => {
+            const txYear = new Date(tx.date).getFullYear();
+            const yearMatch = txYear === selectedYear;
+            const brandMatch = selectedBrand === 'All' || tx.brand === selectedBrand;
+            return yearMatch && brandMatch;
+        });
+    }, [transactions, selectedYear, selectedBrand]);
+
+
+    // --- Database Seeding ---
+    const seedDatabase = useCallback(async (currentDb, currentUserId, currentAppId) => {
+        console.log("Seeding database with spreadsheet data...");
+        const batch = writeBatch(currentDb);
+        
+        const coaCollection = collection(currentDb, 'artifacts', currentAppId, 'users', currentUserId, 'chartOfAccounts');
+        SPREADSHEET_CHART_OF_ACCOUNTS.forEach(account => {
+            batch.set(doc(coaCollection), account);
+        });
+
+        const listsDoc = doc(currentDb, 'artifacts', currentAppId, 'users', currentUserId, 'lists', 'allLists');
+        batch.set(listsDoc, SPREADSHEET_LISTS);
+
+        const transCollection = collection(currentDb, 'artifacts', currentAppId, 'users', currentUserId, 'transactions');
+        SPREADSHEET_TRANSACTIONS.forEach(tx => {
+            batch.set(doc(transCollection), tx);
+        });
+
+        // --- NEW: Seed Products ---
+        const prodCollection = collection(currentDb, 'artifacts', currentAppId, 'users', currentUserId, 'products');
+        DEFAULT_PRODUCTS.forEach(prod => {
+            batch.set(doc(prodCollection), prod);
+        });
+
+        const settingsDoc = doc(currentDb, 'artifacts', currentAppId, 'users', currentUserId, 'settings', 'userSettings');
+        batch.set(settingsDoc, { initialized: true });
+        
+        await batch.commit();
+        console.log("Database seeded successfully.");
+    }, []); 
+
+    // --- Data Reset Function ---
+    const handleFullReset = async () => {
+        console.log("Starting data reset...");
+        if (!db || !userId || !appId) {
+            setError("Database not ready. Please try again.");
+            return;
+        }
+
+        try {
+            const deleteBatch = writeBatch(db);
+
+            const transQuery = query(collection(db, 'artifacts', appId, 'users', userId, 'transactions'));
+            const transSnap = await getDocs(transQuery);
+            transSnap.forEach(doc => deleteBatch.delete(doc.ref));
+            
+            const coaQuery = query(collection(db, 'artifacts', appId, 'users', userId, 'chartOfAccounts'));
+            const coaSnap = await getDocs(coaQuery);
+            coaSnap.forEach(doc => deleteBatch.delete(doc.ref));
+            
+            // --- NEW: Delete Products ---
+            const prodQuery = query(collection(db, 'artifacts', appId, 'users', userId, 'products'));
+            const prodSnap = await getDocs(prodQuery);
+            prodSnap.forEach(doc => deleteBatch.delete(doc.ref));
+
+            await deleteBatch.commit();
+            console.log("Existing data deleted.");
+
+            await seedDatabase(db, userId, appId);
+            
+            showSuccessMessage("Data successfully reset and imported!");
+        } catch (err) {
+            console.error("Failed to reset data: ", err);
+            setError("An error occurred during the data reset.");
+        }
+    };
+
+
+    // --- Firebase Init & Auth Effect ---
+    useEffect(() => {
+        try {
+            if (!firebaseConfig.apiKey) throw new Error("Firebase configuration is missing.");
+            
+            setAppId(hardcodedAppId); 
+            const app = initializeApp(firebaseConfig); 
+            const appAuth = getAuth(app);
+            const appDb = getFirestore(app);
+            setLogLevel('Debug');
+            
+            setDb(appDb);
+            setAuth(appAuth);
+            
+            const unsubscribe = onAuthStateChanged(appAuth, (user) => {
+                if (user) {
+                    setUserId(user.uid); 
+                } else {
+                    setUserId(null); 
+                }
+                setIsAuthReady(true); 
+            });
+            return () => unsubscribe();
+        } catch (e) {
+            console.error("Firebase initialization error:", e);
+            setError("Failed to initialize the app. Check Firebase config.");
+            setIsAuthReady(true); 
+        }
+    }, []); 
+    
+    // --- Firestore Data Listeners & Seeding Effect ---
+    useEffect(() => {
+        if (!isAuthReady || !db || !userId || !appId) {
+            if (isAuthReady && !userId) {
+                setIsLoading(false);
+            }
+            return;
+        }
+        
+        setIsLoading(true); 
+        const unsubscribers = [];
+        
+        const setupListeners = async () => {
+            try {
+                const settingsDocRef = doc(db, 'artifacts', appId, 'users', userId, 'settings', 'userSettings');
+                const settingsSnap = await getDoc(settingsDocRef);
+                if (!settingsSnap.exists() || !settingsSnap.data().initialized) {
+                    await seedDatabase(db, userId, appId);
+                }
+                
+                const transQuery = query(collection(db, 'artifacts', appId, 'users', userId, 'transactions'));
+                unsubscribers.push(onSnapshot(transQuery, (snap) => {
+                    const txs = snap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                    setTransactions(txs.sort((a, b) => new Date(b.date) - new Date(a.date)));
+                }, (err) => console.error("Error listening to transactions: ", err)));
+
+                const coaQuery = query(collection(db, 'artifacts', appId, 'users', userId, 'chartOfAccounts'));
+                unsubscribers.push(onSnapshot(coaQuery, (snap) => {
+                    const accs = snap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                    setChartOfAccounts(accs.sort((a, b) => a.name.localeCompare(b.name)));
+                }, (err) => console.error("Error listening to COA: ", err)));
+
+                const listsQuery = doc(db, 'artifacts', appId, 'users', userId, 'lists', 'allLists');
+                unsubscribers.push(onSnapshot(listsQuery, (snap) => {
+                    setLists(snap.exists() ? snap.data() : { brands: [], paymentMethods: [] });
+                }, (err) => console.error("Error listening to lists: ", err)));
+                
+                // --- NEW: Product Listener ---
+                const prodQuery = query(collection(db, 'artifacts', appId, 'users', userId, 'products'));
+                unsubscribers.push(onSnapshot(prodQuery, (snap) => {
+                    const prods = snap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                    setProducts(prods.sort((a, b) => a.name.localeCompare(b.name)));
+                }, (err) => console.error("Error listening to products: ", err)));
+
+                setIsLoading(false); 
+            } catch (err) {
+                console.error("Error setting up listeners or seeding DB: ", err);
+                setError("Failed to load application data. Check Firestore Rules."); 
+                setIsLoading(false);
+            }
+        };
+        
+        setupListeners();
+        return () => {
+          unsubscribers.forEach(unsub => unsub());
+          // Reset all state on logout
+          setTransactions([]);
+          setChartOfAccounts([]);
+          setLists({ brands: [], paymentMethods: [] });
+          setProducts([]);
+        }
+    }, [isAuthReady, db, userId, appId, seedDatabase]);
+
+    // --- Global Handlers ---
+
+    const openModalToCreate = () => {
+        setEditingTransaction(null);
+        setIsModalOpen(true);
+    };
+    const openModalToEdit = (transaction) => {
+        setEditingTransaction(transaction);
+        setIsModalOpen(true);
+    };
+    const closeModal = () => {
+        setIsModalOpen(false);
+        setEditingTransaction(null); 
+    };
+
+    const deleteTransaction = async (id) => {
+        // This is a simplification. Deleting a product sale
+        // will NOT currently delete its linked COGS.
+        try {
+            await deleteDoc(doc(db, 'artifacts', appId, 'users', userId, 'transactions', id));
+        } catch (err) {
+            console.error("Failed to delete transaction: ", err);
+        }
+    };
+
+    const handleSaveAccount = async (data, id) => {
+        try {
+            if (id) {
+                await updateDoc(doc(db, 'artifacts', appId, 'users', userId, 'chartOfAccounts', id), data);
+            } else {
+                await addDoc(collection(db, 'artifacts', appId, 'users', userId, 'chartOfAccounts'), data);
+            }
+        } catch (err) {
+            console.error("Error saving account: ", err);
+        }
+    };
+    const handleDeleteAccount = async (id) => {
+        try {
+            await deleteDoc(doc(db, 'artifacts', appId, 'users', userId, 'chartOfAccounts', id));
+        } catch (err) {
+            console.error("Error deleting account: ", err);
+        }
+    };
+    
+    // --- NEW: Product Handlers ---
+    const handleSaveProduct = async (data, id) => {
+        try {
+            if (id) {
+                await updateDoc(doc(db, 'artifacts', appId, 'users', userId, 'products', id), data);
+            } else {
+                await addDoc(collection(db, 'artifacts', appId, 'users', userId, 'products'), data);
+            }
+        } catch (err) {
+            console.error("Error saving product: ", err);
+        }
+    };
+    const handleDeleteProduct = async (id) => {
+        try {
+            await deleteDoc(doc(db, 'artifacts', appId, 'users', userId, 'products', id));
+        } catch (err) {
+            console.error("Error deleting product: ", err);
+        }
+    };
+    
+    const handleSaveList = async (listName, updatedList) => {
+        try {
+            await setDoc(doc(db, 'artifacts', appId, 'users', userId, 'lists', 'allLists'), { [listName]: updatedList }, { merge: true });
+        } catch (err) {
+            console.error("Error saving list item: ", err);
+        }
+    };
+
+
+    // --- Render Logic ---
+
+    if (error) {
+        return (
+            <div className="flex items-center justify-center h-screen bg-gray-50 text-red-600">
+                <div className="text-center p-8 bg-white rounded-lg shadow-xl">
+                    <h2 className="text-2xl font-bold mb-4">Application Error</h2>
+                    <p>{error}</p>
+                </div>
+            </div>
+        );
+    }
+
+    if (!isAuthReady) {
+        return <LoadingSpinner fullScreen={true} />;
+    }
+
+    if (!userId) {
+        return <LoginView auth={auth} />;
+    }
+    
+    if (isLoading) {
+       return <LoadingSpinner fullScreen={true} />;
+    }
+    
+    const renderView = () => {
+        switch (view) {
+            case 'dashboard':
+                return <DashboardView
+                            allTransactions={transactions} 
+                            chartOfAccounts={chartOfAccounts}
+                            selectedYear={selectedYear}
+                            selectedBrand={selectedBrand}
+                            setView={setView}
+                            openModalToEdit={openModalToEdit}
+                       />;
+            case 'transactions':
+                return <TransactionsView
+                            transactions={filteredTransactions} 
+                            openModalToCreate={openModalToCreate}
+                            openModalToEdit={openModalToEdit}
+                            deleteTransaction={deleteTransaction}
+                            showSuccessMessage={showSuccessMessage}
+                       />;
+            case 'vendors':
+                return <VendorsView
+                            transactions={filteredTransactions}
+                            openModalToEdit={openModalToEdit}
+                        />;
+            case 'reports':
+                return <ReportsView
+                            transactions={filteredTransactions} 
+                            chartOfAccounts={chartOfAccounts}
+                            showSuccessMessage={showSuccessMessage}
+                       />;
+            case 'settings':
+                return <SettingsView
+                            chartOfAccounts={chartOfAccounts}
+                            lists={lists}
+                            products={products}
+                            onSaveAccount={handleSaveAccount}
+                            onDeleteAccount={handleDeleteAccount}
+                            onSaveList={handleSaveList}
+                            onSaveProduct={handleSaveProduct}
+                            onDeleteProduct={handleDeleteProduct}
+                            onDataReset={handleFullReset}
+                       />;
+            default:
+                return <DashboardView />;
+        }
+    };
+    
+    return (
+        <div className="flex h-screen bg-gray-50 text-gray-900 print:bg-white">
+            {successMessage && (
+                <SuccessPopup 
+                    message={successMessage} 
+                    onClose={() => setSuccessMessage('')} 
+                />
+            )}
+        
+            <MobileSidebar
+                isOpen={isSidebarOpen}
+                setOpen={setSidebarOpen}
+                view={view}
+                setView={(v) => { setView(v); setSidebarOpen(false); }}
+                userId={userId}
+                auth={auth}
+            />
+            
+            <Sidebar
+                view={view}
+                setView={setView}
+                userId={userId}
+                auth={auth}
+            />
+            
+            <div className="flex-1 flex flex-col overflow-hidden">
+                <MobileHeader
+                    setSidebarOpen={setSidebarOpen}
+                    view={view}
+                    setView={setView}
+                    selectedYear={selectedYear}
+                    availableYears={availableYears}
+                    setSelectedYear={setSelectedYear}
+                    selectedBrand={selectedBrand}
+                    availableBrands={availableBrands}
+                    setSelectedBrand={setSelectedBrand}
+                />
+                
+                <header className="hidden md:flex justify-between items-center h-16 bg-white border-b border-gray-200 px-6 print:hidden">
+                    <h2 className="text-2xl font-semibold text-gray-900 capitalize">
+                        {view === 'vendors' ? 'Vendors & Customers' : view}
+                    </h2>
+                    <div className="flex items-center space-x-4">
+                        <FilterDropdown
+                            label="Brand"
+                            icon={Tag}
+                            value={selectedBrand}
+                            onChange={(val) => setSelectedBrand(val)}
+                            options={availableBrands}
+                        />
+                        <FilterDropdown
+                            label="Year"
+                            icon={Calendar}
+                            value={selectedYear}
+                            onChange={(val) => setSelectedYear(parseInt(val, 10))}
+                            options={availableYears}
+                        />
+                        <Button variant="primary" onClick={openModalToCreate}>
+                            <Plus size={18} className="-ml-1 mr-2" />
+                            Add Transaction
+                        </Button>
+                    </div>
+                </header>
+
+                <main className="flex-1 overflow-x-hidden overflow-y-auto p-4 md:p-6 print:p-0">
+                    {renderView()}
+                </main>
+            </div>
+            
+            <Modal
+                isOpen={isModalOpen}
+                onClose={closeModal}
+                title={editingTransaction ? 'Edit Transaction' : 'Add New Transaction'}
+            >
+                <TransactionForm
+                    db={db}
+                    userId={userId}
+                    appId={appId}
+                    chartOfAccounts={chartOfAccounts}
+                    lists={lists}
+                    products={products}
+                    onClose={closeModal}
+                    editingTransaction={editingTransaction}
+                />
+            </Modal>
+
+            <style jsx global>{`
+                @media print {
+                    body { font-family: Arial, sans-serif; }
+                    main { padding: 0; margin: 0; }
+                    .print\:hidden { display: none !important; }
+                    .print\:p-0 { padding: 0; }
+                    table { width: 100%; border-collapse: collapse; page-break-inside: auto; }
+                    tr { page-break-inside: avoid; page-break-after: auto; }
+                    thead { display: table-header-group; }
+                    th, td { border: 1px solid #ccc; padding: 8px; text-align: left; }
+                    th { background-color: #f0f0f0; }
+                    .text-green-600 { color: #059669 !important; }
+                    .text-red-600 { color: #dc2626 !important; }
+                    .text-yellow-600 { color: #d97706 !important; }
+                    .bg-white, .bg-gray-50 { background-color: #ffffff !important; }
+                    .text-gray-900, .text-gray-700, .text-gray-500 { color: #000000 !important; }
+                    .shadow-sm, .border { box-shadow: none !important; border: none !important; }
+                    .card { border: 1px solid #ccc; break-inside: avoid; }
+                }
+            `}</style>
+        </div>
+    );
+};
+
+export default App;
+
+
